@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+venv/
+.env
+*.json
+!reports/sample_report_2024-11-15.json
+reports/*.txt
+reports/*.json
+!reports/sample_report*.json
+.DS_Store
+.idea/
+config/config.local.yaml
