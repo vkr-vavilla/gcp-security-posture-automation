@@ -1,0 +1,14 @@
+# GCP Security Posture Automation - Configuration
+projects:
+  - my-gcp-lab-123456
+
+severity_threshold: LOW
+
+output:
+  directory: reports/
+  formats:
+    - json
+    - text
+
+logging:
+  level: INFO
