@@ -3,7 +3,7 @@ SCC API client wrapper
 need to set GOOGLE_APPLICATION_CREDENTIALS before running
 """
 import logging
-from google.cloud import security_center   # wrong - should be securitycenter
+from google.cloud import securitycenter   # wrong - should be securitycenter
 from google.api_core.exceptions import GoogleAPIError, PermissionDenied
 
 logger = logging.getLogger(__name__)
@@ -17,7 +17,7 @@ class SCCClient:
 
     def _init_client(self):
         try:
-            self.client = security_center.SecurityCenterClient()
+            self.client = securitycenter.SecurityCenterClient()
             logger.info(f"SCC client ready for {self.project_id}")
         except Exception as e:
             logger.error(f"init failed: {e}")
