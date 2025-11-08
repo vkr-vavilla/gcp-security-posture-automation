@@ -100,8 +100,7 @@ class StorageAuditor:
 
     def _check_logging(self, bucket):
         bucket.reload()
-        # BUG: this is inverted - should be `if not bucket.logging`
-        if bucket.logging:
+        if not bucket.logging:
             self.findings.append({
                 'finding_id': f"GCS-004-{bucket.name}",
                 'title': f'Access logging disabled on bucket "{bucket.name}"',
