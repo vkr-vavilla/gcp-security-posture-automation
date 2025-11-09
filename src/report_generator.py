@@ -56,3 +56,49 @@ class ReportGenerator:
             'by_cis_control': by_control,
             'risk_score': sum(_RISK_WEIGHTS.get(f.get('severity', 'LOW'), 1) for f in self.findings),
         }
+
+    def save_text_report(self):
+        path = os.path.join(self.output_dir, f"security_report_{self.timestamp}.txt")
+        summary = self._build_summary()
+        lines = []
+        lines += ["=" * 70, "GCP SECURITY POSTURE AUDIT REPORT",
+                  f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", "=" * 70, ""]
+        lines += ["EXECUTIVE SUMMARY", "-" * 40,
+                  f"Total Findings : {summary['total_findings']}",
+                  f"Risk Score     : {summary['risk_score']}", ""]
+        lines.append("Findings by Severity:")
+        for sev in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']:
+            lines.append(f"  {sev:<12}  {summary['by_severity'].get(sev, 0)}")
+        lines += ["", "Findings by CIS Control:"]
+        for ctrl, count in sorted(summary['by_cis_control'].items()):
+            lines.append(f"  {ctrl:<30}  {count}")
+        lines += ["", "=" * 70, "DETAILED FINDINGS", "=" * 70, ""]
+        for idx, finding in enumerate(self.sorted_findings, start=1):
+            lines += [
+                f"[{idx}]  {finding.get('title', 'Unknown')}",
+                f"     Severity    : {finding.get('severity', 'N/A')}",
+                f"     Resource    : {finding.get('resource', 'N/A')}",
+                f"     CIS Control : {finding.get('cis_control', 'N/A')}",
+                f"     NIST 800-53 : {finding.get('nist_control', 'N/A')}",
+                "", f"     {finding.get('description', '')}",
+                "", f"     Remediation: {finding.get('remediation', '')}",
+                "", "     " + "-" * 60, "",
+            ]
+        with open(path, 'w') as fh:
+            fh.write('\n'.join(lines))
+        logger.info(f"Text report -> {path}")
+        return path
+
+    @staticmethod
+    def _wrap(text, width=65, indent="  "):
+        words = text.split()
+        lines, current = [], indent
+        for word in words:
+            if len(current) + len(word) + 1 > width + len(indent):
+                lines.append(current.rstrip())
+                current = indent + word + ' '
+            else:
+                current += word + ' '
+        if current.strip():
+            lines.append(current.rstrip())
+        return lines if lines else [indent]
