@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""
+GCP Security Posture Automation
+Author: vkr-vavilla
+"""
+import argparse
+import logging
+from datetime import datetime
+
+from src.scc_client import SCCClient
+from src.iam_auditor import IAMAuditor
+from src.storage_auditor import StorageAuditor
+from src.service_account_auditor import ServiceAccountAuditor
+from src.report_generator import ReportGenerator
+
+logging.basicConfig(level=logging.INFO,
+                    format='%(asctime)s  %(name)s  %(levelname)s  %(message)s')
+logger = logging.getLogger(__name__)
+
+_SEV_ORDER = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description='GCP security posture audit tool')
+    parser.add_argument('--projects', nargs='+', required=True)
+    parser.add_argument('--output', default='reports')
+    parser.add_argument('--format', choices=['json', 'text', 'both'], default='both')
+    parser.add_argument('--severity', choices=['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'],
+                        default='LOW', dest='severity_threshold')
+    parser.add_argument('--verbose', '-v', action='store_true')
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    if args.verbose:
+        logging.getLogger().setLevel(logging.DEBUG)
+
+    print(f"\n{'='*60}")
+    print("  GCP Security Posture Automation")
+    print(f"  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"{'='*60}\n")
+
+    all_findings = []
+
+    for project_id in args.projects:
+        print(f"[*] Scanning: {project_id}")
+        scc = SCCClient(project_id)
+
+        iam_auditor = IAMAuditor(project_id, scc_client=scc)
+        all_findings.extend(iam_auditor.run_audit())
+
+        storage_auditor = StorageAuditor(project_id)
+        all_findings.extend(storage_auditor.run_audit())
+
+        sa_auditor = ServiceAccountAuditor(project_id, scc_client=scc)
+        all_findings.extend(sa_auditor.run_audit())
+
+    # BUG: crashes if all_findings is empty because ReportGenerator
+    # doesn't handle empty list well... actually it should be fine but
+    # the filter below will break if all_findings is []
+    threshold = _SEV_ORDER[args.severity_threshold]
+    filtered = [f for f in all_findings
+                if _SEV_ORDER.get(f.get('severity', 'LOW'), 0) >= threshold]
+
+    reporter = ReportGenerator(filtered, output_dir=args.output)
+    if args.format in ('json', 'both'):
+        print(f"[*] JSON -> {reporter.save_json_report()}")
+    if args.format in ('text', 'both'):
+        print(f"[*] Text -> {reporter.save_text_report()}")
+
+
+if __name__ == '__main__':
+    main()
