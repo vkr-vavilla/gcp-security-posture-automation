@@ -1,0 +1,119 @@
+{
+  "report_metadata": {
+    "generated_at": "2024-11-13_22-05-14",
+    "tool": "gcp-security-posture-automation",
+    "version": "0.2.1"
+  },
+  "summary": {
+    "total_findings": 9,
+    "by_severity": { "HIGH": 4, "MEDIUM": 3, "LOW": 2 },
+    "by_project": { "my-gcp-lab-123456": 9 },
+    "by_cis_control": {
+      "CIS GCP 1.1": 2, "CIS GCP 1.3": 1, "CIS GCP 1.5": 1,
+      "CIS GCP 5.1": 1, "CIS GCP 5.2": 1, "CIS GCP 5.3": 1,
+      "CIS GCP 5.4": 1, "N/A - Best Practice": 1
+    },
+    "risk_score": 33
+  },
+  "findings": [
+    {
+      "finding_id": "IAM-002-allUsers",
+      "title": "IAM binding grants access to 'allUsers' (public)",
+      "description": "Role 'roles/storage.objectViewer' is bound to 'allUsers' - anyone on the internet can access this resource without authentication.",
+      "severity": "HIGH",
+      "resource": "projects/my-gcp-lab-123456",
+      "cis_control": "CIS GCP 1.1",
+      "nist_control": "AC-3, AC-17",
+      "remediation": "Remove 'allUsers' from all project IAM bindings.",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "IAM-001-owner",
+      "title": "Primitive role 'roles/owner' assigned to human users",
+      "description": "The role 'roles/owner' grants very broad permissions and violates least privilege. Affected: user:vkr.vavilla@gmail.com",
+      "severity": "HIGH",
+      "resource": "projects/my-gcp-lab-123456",
+      "cis_control": "CIS GCP 1.1",
+      "nist_control": "AC-6",
+      "remediation": "Replace 'roles/owner' with specific predefined roles.",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "GCS-001-my-gcp-lab-public-assets",
+      "title": "Bucket \"my-gcp-lab-public-assets\" is publicly accessible (allUsers)",
+      "description": "Role 'roles/storage.objectViewer' is granted to 'allUsers' on 'my-gcp-lab-public-assets'. Anyone on the internet can access it without logging in.",
+      "severity": "HIGH",
+      "resource": "gs://my-gcp-lab-public-assets",
+      "cis_control": "CIS GCP 5.1",
+      "nist_control": "AC-3, SC-7",
+      "remediation": "gsutil iam ch -d allUsers gs://my-gcp-lab-public-assets\nThen audit bucket contents for exposed sensitive data.",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "SA-001-a3f8c201",
+      "title": "SA \"terraform-sa@my-gcp-lab-123456.iam.gserviceaccount.com\" has 2 user-managed key(s)",
+      "description": "'terraform-sa@my-gcp-lab-123456.iam.gserviceaccount.com' has 2 user-managed key(s). These are JSON creds that need manual rotation and can be leaked if not handled carefully (e.g. accidentally committed to git).",
+      "severity": "HIGH",
+      "resource": "projects/my-gcp-lab-123456/serviceAccounts/terraform-sa@my-gcp-lab-123456.iam.gserviceaccount.com",
+      "cis_control": "CIS GCP 1.3",
+      "nist_control": "IA-5, SC-12",
+      "remediation": "Delete user-managed keys for 'terraform-sa'. Use Workload Identity Federation for external workloads.",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "SA-002-default-compute-sa",
+      "title": "Default Compute Engine service account in use",
+      "description": "Default Compute SA '123456789-compute@developer.gserviceaccount.com' exists. If VMs are using this SA with 'Allow full access to all Cloud APIs', it grants very broad access.",
+      "severity": "MEDIUM",
+      "resource": "projects/my-gcp-lab-123456/serviceAccounts/123456789-compute@developer.gserviceaccount.com",
+      "cis_control": "CIS GCP 1.5",
+      "nist_control": "AC-6, CM-7",
+      "remediation": "Create a custom SA with only the required roles and assign it to VMs. Disable the default SA if its not needed.",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "GCS-003-my-gcp-lab-data",
+      "title": "Uniform bucket-level access not enabled on \"my-gcp-lab-data\"",
+      "description": "Bucket 'my-gcp-lab-data' allows per-object ACLs which can silently override bucket IAM policies, making access control harder to audit.",
+      "severity": "MEDIUM",
+      "resource": "gs://my-gcp-lab-data",
+      "cis_control": "CIS GCP 5.2",
+      "nist_control": "AC-3, AU-9",
+      "remediation": "gsutil uniformbucketlevelaccess set on gs://my-gcp-lab-data",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "GCS-004-my-gcp-lab-data",
+      "title": "Access logging disabled on bucket \"my-gcp-lab-data\"",
+      "description": "No access logging configured for 'my-gcp-lab-data'. Can't audit who accessed or modified objects without it.",
+      "severity": "MEDIUM",
+      "resource": "gs://my-gcp-lab-data",
+      "cis_control": "CIS GCP 5.3",
+      "nist_control": "AU-2, AU-12",
+      "remediation": "gsutil logging set on -b gs://my-gcp-lab-logs gs://my-gcp-lab-data",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "GCS-005-my-gcp-lab-data",
+      "title": "Versioning not enabled on \"my-gcp-lab-data\"",
+      "description": "'my-gcp-lab-data' looks like it might hold important data but versioning is off. Accidental deletes would be permanent.",
+      "severity": "LOW",
+      "resource": "gs://my-gcp-lab-data",
+      "cis_control": "N/A - Best Practice",
+      "nist_control": "CP-9, CP-10",
+      "remediation": "gsutil versioning set on gs://my-gcp-lab-data",
+      "project": "my-gcp-lab-123456"
+    },
+    {
+      "finding_id": "GCS-006-my-gcp-lab-data",
+      "title": "Bucket \"my-gcp-lab-data\" not using customer-managed encryption keys",
+      "description": "'my-gcp-lab-data' uses Google-managed encryption. For NIST SC-12 / FedRAMP compliance, CMEK via Cloud KMS is preferred.",
+      "severity": "LOW",
+      "resource": "gs://my-gcp-lab-data",
+      "cis_control": "CIS GCP 5.4",
+      "nist_control": "SC-12, SC-28",
+      "remediation": "Create a Cloud KMS key, grant GCS SA cloudkms.cryptoKeyEncrypterDecrypter, then set the default KMS key on the bucket.",
+      "project": "my-gcp-lab-123456"
+    }
+  ]
+}
