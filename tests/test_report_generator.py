@@ -44,6 +44,20 @@ class TestReportGenerator(unittest.TestCase):
         # HIGH=5, MEDIUM=2, LOW=1 = 8
         self.assertEqual(data['summary']['risk_score'], 8)
 
+    def test_text_report_created(self):
+        path = self.reporter.save_text_report()
+        self.assertTrue(os.path.exists(path))
+        content = open(path).read()
+        self.assertIn('GCP SECURITY POSTURE AUDIT REPORT', content)
+        self.assertGreater(len(content), 200)
+
+    def test_empty_findings(self):
+        r = ReportGenerator([], output_dir=self.tmp)
+        path = r.save_json_report()
+        data = json.load(open(path))
+        self.assertEqual(data['summary']['total_findings'], 0)
+        self.assertEqual(data['summary']['risk_score'], 0)
+
 
 if __name__ == '__main__':
     unittest.main()
