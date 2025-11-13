@@ -14,16 +14,16 @@ from src.storage_auditor import StorageAuditor
 from src.service_account_auditor import ServiceAccountAuditor
 from src.report_generator import ReportGenerator
 
-logging.basicConfig(level=logging.INFO,
-                    format='%(asctime)s  %(name)s  %(levelname)s  %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger(__name__)
 
-_SEV_ORDER = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
+# TODO: add org-level scanning
+SEV_ORDER = {'LOW': 0, 'MEDIUM': 1, 'HIGH': 2, 'CRITICAL': 3}
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description='GCP security posture audit tool')
-    parser.add_argument('--projects', nargs='+', required=True, metavar='PROJECT_ID')
+    parser.add_argument('--projects', nargs='+', required=True)
     parser.add_argument('--output', default='reports')
     parser.add_argument('--format', choices=['json', 'text', 'both'], default='both')
     parser.add_argument('--severity', choices=['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'],
@@ -45,46 +45,46 @@ def main():
 
     all_findings = []
 
-    for project_id in args.projects:
-        print(f"[*] Scanning project: {project_id}")
+    for proj in args.projects:
+        print(f"[*] Scanning project: {proj}")
 
         try:
-            scc = SCCClient(project_id)
+            scc = SCCClient(proj)
         except Exception as e:
-            print(f"    [!] Could not init SCC client for {project_id}: {e}")
+            print(f"    [!] Could not init SCC client for {proj}: {e}")
             continue
 
         print("    [+] IAM audit...")
         try:
-            findings = IAMAuditor(project_id, scc_client=scc).run_audit()
-            all_findings.extend(findings)
-            print(f"        {len(findings)} finding(s)")
+            res = IAMAuditor(proj, scc_client=scc).run_audit()
+            all_findings.extend(res)
+            print(f"        {len(res)} finding(s)")
         except Exception as e:
-            logger.error(f"IAM audit failed for {project_id}: {e}")
+            logger.error(f"IAM audit failed for {proj}: {e}")
 
         print("    [+] Storage buckets...")
         try:
-            findings = StorageAuditor(project_id).run_audit()
-            all_findings.extend(findings)
-            print(f"        {len(findings)} finding(s)")
+            res = StorageAuditor(proj).run_audit()
+            all_findings.extend(res)
+            print(f"        {len(res)} finding(s)")
         except Exception as e:
-            logger.error(f"Storage audit failed for {project_id}: {e}")
+            logger.error(f"Storage audit failed for {proj}: {e}")
 
         print("    [+] Service accounts...")
         try:
-            findings = ServiceAccountAuditor(project_id, scc_client=scc).run_audit()
-            all_findings.extend(findings)
-            print(f"        {len(findings)} finding(s)")
+            res = ServiceAccountAuditor(proj, scc_client=scc).run_audit()
+            all_findings.extend(res)
+            print(f"        {len(res)} finding(s)")
         except Exception as e:
-            logger.error(f"SA audit failed for {project_id}: {e}")
+            logger.error(f"SA audit failed for {proj}: {e}")
 
     if not all_findings:
         print("\n[*] No findings. Check credentials/permissions if this looks wrong.")
         return 0
 
-    threshold = _SEV_ORDER[args.severity_threshold]
+    threshold = SEV_ORDER[args.severity_threshold]
     filtered = [f for f in all_findings
-                if _SEV_ORDER.get(f.get('severity', 'LOW'), 0) >= threshold]
+                if SEV_ORDER.get(f.get('severity', 'LOW'), 0) >= threshold]
 
     print(f"\n[*] Total: {len(all_findings)} findings ({len(filtered)} above threshold)")
 

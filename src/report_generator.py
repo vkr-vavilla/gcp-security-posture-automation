@@ -9,57 +9,42 @@ from collections import Counter
 
 logger = logging.getLogger(__name__)
 
-_SEV_RANK = {'CRITICAL': 0, 'HIGH': 1, 'MEDIUM': 2, 'LOW': 3}
-_RISK_WEIGHTS = {'CRITICAL': 10, 'HIGH': 5, 'MEDIUM': 2, 'LOW': 1}
+# TODO: add text report
+
+SEV_RANK = {'CRITICAL': 0, 'HIGH': 1, 'MEDIUM': 2, 'LOW': 3}
+RISK_WEIGHTS = {'CRITICAL': 10, 'HIGH': 5, 'MEDIUM': 2, 'LOW': 1}
 
 
 class ReportGenerator:
     def __init__(self, findings, output_dir='reports'):
         self.findings = findings
         self.output_dir = output_dir
-        self.timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        self.ts = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
         self.sorted_findings = sorted(
             findings,
-            key=lambda f: _SEV_RANK.get(f.get('severity', 'LOW'), 99)
+            key=lambda f: SEV_RANK.get(f.get('severity', 'LOW'), 99)
         )
         os.makedirs(output_dir, exist_ok=True)
 
     def save_json_report(self):
         report = {
             'report_metadata': {
-                'generated_at': self.timestamp,
+                'generated_at': self.ts,
                 'tool': 'gcp-security-posture-automation',
                 'version': '0.2.1',
             },
-            'summary': self._build_summary(),
+            'summary': self._get_summary(),
             'findings': self.sorted_findings,
         }
-        path = os.path.join(self.output_dir, f"security_report_{self.timestamp}.json")
-        with open(path, 'w') as fh:
-            json.dump(report, fh, indent=2, default=str)
+        path = os.path.join(self.output_dir, f"security_report_{self.ts}.json")
+        with open(path, 'w') as f:
+            json.dump(report, f, indent=2, default=str)
         logger.info(f"JSON report -> {path}")
         return path
 
-    # TODO: add text report
-
-    def _build_summary(self):
-        severity_counts = Counter(f.get('severity', 'UNKNOWN') for f in self.findings)
-        project_counts = Counter(f.get('project', 'UNKNOWN') for f in self.findings)
-        by_control = {}
-        for f in self.findings:
-            ctrl = f.get('cis_control', 'N/A')
-            by_control[ctrl] = by_control.get(ctrl, 0) + 1
-        return {
-            'total_findings': len(self.findings),
-            'by_severity': dict(severity_counts),
-            'by_project': dict(project_counts),
-            'by_cis_control': by_control,
-            'risk_score': sum(_RISK_WEIGHTS.get(f.get('severity', 'LOW'), 1) for f in self.findings),
-        }
-
     def save_text_report(self):
-        path = os.path.join(self.output_dir, f"security_report_{self.timestamp}.txt")
-        summary = self._build_summary()
+        path = os.path.join(self.output_dir, f"security_report_{self.ts}.txt")
+        summary = self._get_summary()
         lines = []
         lines += ["=" * 70, "GCP SECURITY POSTURE AUDIT REPORT",
                   f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", "=" * 70, ""]
@@ -84,21 +69,22 @@ class ReportGenerator:
                 "", f"     Remediation: {finding.get('remediation', '')}",
                 "", "     " + "-" * 60, "",
             ]
-        with open(path, 'w') as fh:
-            fh.write('\n'.join(lines))
+        with open(path, 'w') as f:
+            f.write('\n'.join(lines))
         logger.info(f"Text report -> {path}")
         return path
 
-    @staticmethod
-    def _wrap(text, width=65, indent="  "):
-        words = text.split()
-        lines, current = [], indent
-        for word in words:
-            if len(current) + len(word) + 1 > width + len(indent):
-                lines.append(current.rstrip())
-                current = indent + word + ' '
-            else:
-                current += word + ' '
-        if current.strip():
-            lines.append(current.rstrip())
-        return lines if lines else [indent]
+    def _get_summary(self):
+        sev_counts = Counter(f.get('severity', 'UNKNOWN') for f in self.findings)
+        proj_counts = Counter(f.get('project', 'UNKNOWN') for f in self.findings)
+        by_control = {}
+        for f in self.findings:
+            ctrl = f.get('cis_control', 'N/A')
+            by_control[ctrl] = by_control.get(ctrl, 0) + 1
+        return {
+            'total_findings': len(self.findings),
+            'by_severity': dict(sev_counts),
+            'by_project': dict(proj_counts),
+            'by_cis_control': by_control,
+            'risk_score': sum(RISK_WEIGHTS.get(f.get('severity', 'LOW'), 1) for f in self.findings),
+        }

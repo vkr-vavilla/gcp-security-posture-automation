@@ -15,15 +15,14 @@ from .cis_controls import SEVERITY_HIGH, SEVERITY_MEDIUM, SEVERITY_LOW
 
 logger = logging.getLogger(__name__)
 
-PRIMITIVE_ROLES = ['roles/owner', 'roles/editor', 'roles/viewer']
-
+# roles that are way too broad to hand out
 SENSITIVE_ROLES = [
     'roles/iam.serviceAccountUser',
     'roles/iam.serviceAccountTokenCreator',
     'roles/iam.serviceAccountKeyAdmin',
 ]
 
-OVERPERMISSIVE_ROLES = [
+ADMIN_ROLES = [
     'roles/owner',
     'roles/editor',
     'roles/iam.securityAdmin',
@@ -48,19 +47,19 @@ class IAMAuditor:
         bindings = policy.get('bindings', [])
         self._check_primitive_roles(bindings)
         self._check_public_bindings(bindings)
-        self._check_sensitive_roles_on_users(bindings)
-        self._check_overpermissive_role_sprawl(bindings)
+        self._check_sa_user_roles(bindings)
+        self._check_admin_sprawl(bindings)
 
         logger.info(f"IAM audit done for {self.project_id}: {len(self.findings)} findings")
         return self.findings
 
     def get_project_iam_policy(self):
         client = resourcemanager_v3.ProjectsClient()
-        request = resourcemanager_v3.GetIamPolicyRequest(
+        req = resourcemanager_v3.GetIamPolicyRequest(
             resource=f"projects/{self.project_id}"
         )
         try:
-            policy = client.get_iam_policy(request=request)
+            policy = client.get_iam_policy(request=req)
         except GoogleAPIError as e:
             logger.error(f"Resource Manager API error: {e}")
             raise
@@ -80,14 +79,15 @@ class IAMAuditor:
             if role not in ('roles/owner', 'roles/editor'):
                 continue
             members = binding.get('members', [])
-            human_members = [m for m in members if not m.startswith('serviceAccount:')]
-            if human_members:
+            # only care about actual users, not service accounts
+            users = [m for m in members if not m.startswith('serviceAccount:')]
+            if users:
                 self.findings.append({
                     'finding_id': f"IAM-001-{role.split('/')[-1]}",
                     'title': f"Primitive role '{role}' assigned to human users",
                     'description': (
                         f"The role '{role}' grants very broad permissions and violates "
-                        f"least privilege. Affected: {', '.join(human_members)}"
+                        f"least privilege. Affected: {', '.join(users)}"
                     ),
                     'severity': SEVERITY_HIGH,
                     'resource': f"projects/{self.project_id}",
@@ -132,39 +132,38 @@ class IAMAuditor:
                     'project': self.project_id,
                 })
 
-    def _check_sensitive_roles_on_users(self, bindings):
+    def _check_sa_user_roles(self, bindings):
         # CIS 1.6 - dont grant SA user role at project level to human users
         for binding in bindings:
             role = binding.get('role', '')
             if role not in SENSITIVE_ROLES:
                 continue
             members = binding.get('members', [])
-            user_members = [m for m in members if m.startswith('user:')]
-            if user_members:
+            users = [m for m in members if m.startswith('user:')]
+            if users:
                 self.findings.append({
                     'finding_id': f"IAM-005-{role.split('/')[-1]}",
                     'title': f"Sensitive role '{role}' assigned to users at project level",
                     'description': (
                         f"CIS 1.6: '{role}' is granted project-wide to: "
-                        f"{', '.join(user_members)}. This lets them impersonate "
+                        f"{', '.join(users)}. This lets them impersonate "
                         f"any service account in the project."
                     ),
                     'severity': SEVERITY_HIGH,
                     'resource': f"projects/{self.project_id}",
                     'cis_control': 'CIS GCP 1.6',
                     'nist_control': 'AC-6, IA-2',
-                    'remediation': (
-                        "Assign SA roles at the individual SA level, not at project level."
-                    ),
+                    'remediation': "Assign SA roles at the individual SA level, not at project level.",
                     'project': self.project_id,
                 })
 
-    def _check_overpermissive_role_sprawl(self, bindings):
+    def _check_admin_sprawl(self, bindings):
         for binding in bindings:
             role = binding.get('role', '')
-            if role not in OVERPERMISSIVE_ROLES:
+            if role not in ADMIN_ROLES:
                 continue
             members = binding.get('members', [])
+            # if more than 3 people have an admin role something is probably wrong
             if len(members) > 3:
                 self.findings.append({
                     'finding_id': f"IAM-004-{role.split('/')[-1]}-sprawl",

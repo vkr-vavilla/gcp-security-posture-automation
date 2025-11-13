@@ -12,7 +12,6 @@ logger = logging.getLogger(__name__)
 
 
 class SCCClient:
-    """Wrapper around the GCP Security Command Center v1 API."""
 
     def __init__(self, project_id):
         self.project_id = project_id
@@ -28,31 +27,29 @@ class SCCClient:
             raise
 
     def list_findings(self, parent=None, filter_str=None):
-        """
-        List findings for the project.
-        parent defaults to all sources if not specified.
-        """
+        # default to all sources for the project
         if not parent:
             parent = f"projects/{self.project_id}/sources/-"
 
-        request = {"parent": parent}
+        req = {"parent": parent}
         if filter_str:
-            request["filter"] = filter_str
+            req["filter"] = filter_str
 
-        findings = []
+        results = []
         try:
-            response = self.client.list_findings(request=request)
-            for result in response:
-                findings.append(self._parse_finding(result.finding))
+            resp = self.client.list_findings(request=req)
+            for r in resp:
+                results.append(self._parse_finding(r.finding))
         except PermissionDenied as e:
-            logger.warning(f"Permission denied listing findings for {parent}: {e}")
+            logger.warning(f"Permission denied for {parent}: {e}")
         except GoogleAPIError as e:
             logger.error(f"SCC API error: {e}")
             raise
 
-        return findings
+        return results
 
     def _parse_finding(self, finding):
+        # skipping source_properties for now, it's a nested mess
         return {
             'name': finding.name,
             'category': finding.category,
@@ -60,5 +57,4 @@ class SCCClient:
             'state': str(finding.state),
             'severity': str(finding.severity),
             'event_time': str(finding.event_time),
-            'source_properties': dict(finding.source_properties),
         }
