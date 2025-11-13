@@ -82,4 +82,5 @@ CIS_CONTROLS = {
 
 
 def get_control(control_id):
+    """Returns None if control_id not found."""
     return CIS_CONTROLS.get(control_id)
